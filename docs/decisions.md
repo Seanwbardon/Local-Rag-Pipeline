@@ -16,6 +16,7 @@ the evidence where it was measured. Decisions are numbered in the order they wer
 | D9 | [Vector store: ChromaDB, offline, idempotent](#d9-vector-store-chromadb-offline-idempotent) | 18 Nov 2026 |
 | D10 | [Connect to Ollama at 127.0.0.1, not localhost](#d10-connect-to-ollama-at-127001-not-localhost) | 18 Nov 2026 |
 | D11 | [All settings in validated config files](#d11-all-settings-in-validated-config-files) | 18 Nov 2026 |
+| D12 | [Prompt design: grounded, cited, fixed refusal](#d12-prompt-design-grounded-cited-fixed-refusal) | 29–30 Nov 2026 |
 
 ---
 
@@ -231,6 +232,58 @@ Each ingestion run saves its summary with a full copy of its settings in `result
 **Reasons.** An experiment is fully described by its config file, and a typo fails
 immediately instead of silently falling back to a default during a long benchmark run.
 
+## D12. Prompt design: grounded, cited, fixed refusal
+
+**Context.** The models under test have general knowledge of Ubuntu, so a fluent answer does
+not show that the documents were used. The prompt has to keep answers tied to the retrieved
+chunks, make each answer traceable to a page, and make refusals countable across three
+models that phrase things differently.
+
+**Decision** (`src/local_rag_pipeline/generation/prompt.py`).
+- **Grounding instruction.** The system message tells the model to use only the context
+  chunks, not outside knowledge, and to keep commands, paths and configuration exactly as
+  written. The rules go in the system message and the context and question in the user
+  message, the layout all three models were trained on.
+- **Numbered citations.** Chunks are numbered [1]..[k] in retrieval order, each labelled with
+  its file and page, and the model cites the numbers after each statement. Every claim can be
+  traced to an exact page (chunks never cross pages, D8), and the evaluation can check which
+  chunks an answer relied on (`RagResult.cited`).
+- **Exact "not found" reply.** If the context does not contain the answer, the model must reply
+  with exactly "I couldn't find that in the documents." and nothing else. A fixed sentence is
+  detected by string matching (`RagResult.not_found`), so refusals are counted reliably
+  instead of being judged from free wording. When nothing is retrieved, the rules are still
+  sent with a note that there is no context, so the model refuses rather than answering from
+  memory.
+- **Closed-book option.** `--closed-book` sends the question alone, with no context and no
+  grounding rules, and never touches the embedder or vector store. This is the baseline
+  planned in D5: comparing the two modes shows how much of an answer comes from the documents.
+- **Generation settings** (D11): temperature 0 and a fixed seed for reproducible answers;
+  answers capped at `max_tokens: 512`; thinking mode is sent only when set, because models
+  without one do not need it, and is switched off for qwen3.5 in benchmarks (D1).
+
+**Evidence.** One run of each model on the laptop, with the original guide (D5), top-k 4:
+
+| Question | llama3.2:3b | phi4-mini | qwen3.5:4b (think off) |
+|---|---|---|---|
+| "How do I configure a static IP address?" (chunk distances 0.37–0.43) | Answer from chunk [3], cited | Answer from chunk [3], cited | Fuller answer from chunks [2] and [3], cited after each statement |
+| "How do I install Microsoft Office?" (not in the guide; distances 0.66–0.67) | Exact "not found" reply | Exact "not found" reply | Exact "not found" reply |
+
+All three models gave the fixed refusal word for word, and all three cited the chunks they
+used. llama3.2:3b and phi4-mini copied chunk [3] almost word for word, including its lead-in
+"The example below assumes…", although the netplan example itself was not among the
+retrieved chunks (see Known limitations). Timings from these runs are not used as evidence:
+prompt processing was several times slower than in the proof of concept, most likely because
+several models were loaded at once on the 8 GB laptop. Speed will be measured by the
+profiling harness.
+
+**Open questions for the benchmark.**
+- On the CPU, the time to first token appears to be dominated by processing the prompt, which
+  grows with top-k × chunk size. This trade-off between context and responsiveness is to be
+  measured.
+- The single out-of-scope question was far from every chunk (distance ≥ 0.66). Whether a
+  distance threshold could skip generation for such questions is to be checked on the full
+  evaluation set.
+
 ---
 
 ## Known limitations
@@ -248,3 +301,7 @@ immediately instead of silently falling back to a default during a long benchmar
 - **Chunks don't cross pages**, so content split by a page break is in two chunks.
 - **Truncation:** 1.7% of chunks (85 of 4,973) exceed the embedding context at 500
   characters (D8).
+- **Answers can point at text that wasn't retrieved.** A chunk that introduces an example
+  ("The example below…") can be retrieved without the chunk holding the example, and a model
+  may copy the introduction as its answer (D12). The answer is faithful to the chunk but
+  incomplete; the RAGAS evaluation is expected to show how often this happens.

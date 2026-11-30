@@ -117,6 +117,29 @@ embeds them on the CPU with `all-minilm` and stores them in `chroma_db/`. Use `-
 whenever the documents, chunk settings or embedding model change. Each run prints a summary
 and saves it, with a full copy of its settings, to `results/ingest/`.
 
+### Ask a question
+
+With the store built and Ollama running:
+
+```bash
+python scripts/query.py "How do I configure a static IP address?"
+python scripts/query.py "..." --model phi4-mini --top-k 6        # another model, more chunks
+python scripts/query.py "..." --model qwen3.5:4b --think off     # thinking off, as in the benchmarks
+python scripts/query.py "..." --closed-book                       # no retrieval: the model answers alone
+python scripts/search.py "..."                                    # retrieval only: show the chunks
+```
+
+The question is embedded, the closest chunks are retrieved and the model answers from them
+alone, on the CPU. The answer streams as it is written and cites the chunks it used as [1],
+[2], and so on. If the chunks don't contain the answer, the model replies exactly
+"I couldn't find that in the documents." Below the answer, the script lists each chunk's
+cosine distance, file and page (`*` marks the ones the answer cites) and a timing summary:
+retrieval time, time to first token, prompt processing and generation speed (tokens and
+words per second), token counts and total time. Settings not given on the command line come
+from `configs/default.yaml`; pull any other model first (e.g. `ollama pull phi4-mini`).
+Nothing is written to disk. The prompt design is explained in
+[docs/decisions.md](docs/decisions.md) (D12).
+
 ## Test environment
 
 All benchmarks run CPU-only. GPU offload is turned off (`num_gpu: 0`) so results reflect hardware with no GPU.
@@ -141,7 +164,7 @@ The two machines represent two hardware tiers: a mid-range desktop with 16 GB of
 - [x] Repository scaffolding
 - [x] CPU-only inference proof of concept
 - [x] Ingestion pipeline (chunking, embedding, ChromaDB)
-- [ ] Retrieval and generation chain
+- [x] Retrieval and generation chain
 - [ ] Profiling harness (TTFT, TPS, peak RAM)
 - [ ] Evaluation dataset with reference answers
 - [ ] RAGAS accuracy evaluation
