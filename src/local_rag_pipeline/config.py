@@ -82,11 +82,32 @@ class Config:
     benchmark: BenchmarkConfig
     source_file: Path
 
+    @property
+    def root(self) -> Path:
+        """The repository root: relative paths in the config are resolved from here."""
+        return find_repo_root(self.source_file.parent)
+
+    def relative(self, path: str | Path) -> str:
+        """`path` relative to the repository root, with forward slashes (e.g. 'data/raw').
+
+        Saved results use this so they don't record where the repository happens to be on one
+        machine (or the user name in that path), and runs from the desktop and the laptop stay
+        comparable. A path outside the repository becomes '../...'; only a path on another
+        Windows drive, which has no relative form, is kept absolute.
+        """
+        try:
+            return Path(os.path.relpath(Path(path).resolve(), self.root.resolve())).as_posix()
+        except ValueError:  # different drive on Windows
+            return Path(path).as_posix()
+
     def to_dict(self) -> dict[str, Any]:
-        """Plain dictionary of all settings, e.g. to save next to benchmark results."""
+        """Plain dictionary of all settings, e.g. to save next to benchmark results.
+
+        Paths are written relative to the repository root (see `relative`).
+        """
         def clean(value: Any) -> Any:
             if isinstance(value, Path):
-                return str(value)
+                return self.relative(value)
             if isinstance(value, dict):
                 return {k: clean(v) for k, v in value.items()}
             return value
