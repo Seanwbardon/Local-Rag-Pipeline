@@ -91,3 +91,8 @@ def test_summary_is_json_friendly(cfg):
     data = run_ingest(cfg, embedder=FakeEmbedder()).to_dict()
     json.dumps(data)
     assert "chunks_per_second" in data
+
+
+def test_summary_records_the_config_file_relative_to_repo_root(cfg):
+    s = run_ingest(cfg, embedder=FakeEmbedder())
+    assert s.config_file == "configs/test.yaml"

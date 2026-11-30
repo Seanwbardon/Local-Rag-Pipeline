@@ -141,3 +141,37 @@ def test_default_config_sets_new_generation_settings():
 def test_to_dict_is_plain_data():
     data = load_config(DEFAULT).to_dict()
     assert isinstance(data["ingest"]["source_dir"], str)
+
+
+def all_values(data):
+    for value in data.values():
+        yield from all_values(value) if isinstance(value, dict) else [value]
+
+
+def test_to_dict_paths_are_relative_to_repo_root(tmp_path):
+    data = load_config(write(tmp_path, VALID)).to_dict()
+    assert data["ingest"]["source_dir"] == "data/raw"
+    assert data["vector_store"]["persist_dir"] == "chroma_db"
+    assert data["benchmark"]["output_dir"] == "results"
+    assert data["source_file"] == "configs/test.yaml"
+
+
+def test_to_dict_never_records_an_absolute_path(tmp_path):
+    for cfg in (load_config(DEFAULT), load_config(write(tmp_path, VALID))):
+        text = [v for v in all_values(cfg.to_dict()) if isinstance(v, str)]
+        assert not any(Path(v).is_absolute() or ":\\" in v or "\\" in v for v in text), text
+        assert str(cfg.root) not in " ".join(text)
+
+
+def test_absolute_path_inside_repo_is_saved_relative(tmp_path):
+    folder = (tmp_path / "stores" / "chroma").as_posix()
+    cfg = load_config(write(tmp_path, VALID.replace("persist_dir: chroma_db", f"persist_dir: {folder}")))
+    assert cfg.to_dict()["vector_store"]["persist_dir"] == "stores/chroma"
+
+
+def test_path_outside_repo_is_saved_with_dot_dot(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    outside = (tmp_path / "elsewhere" / "db").as_posix()
+    cfg = load_config(write(repo, VALID.replace("persist_dir: chroma_db", f"persist_dir: {outside}")))
+    assert cfg.to_dict()["vector_store"]["persist_dir"] == "../elsewhere/db"
