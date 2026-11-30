@@ -93,6 +93,51 @@ def test_all_problems_reported_together(tmp_path):
     assert "chunk_size" in str(err.value) and "top_k" in str(err.value)
 
 
+def test_generation_defaults_for_new_settings(tmp_path):
+    gen = load_config(write(tmp_path, VALID)).generation
+    assert (gen.max_tokens, gen.keep_alive, gen.think) == (512, "10m", None)
+
+
+@pytest.mark.parametrize("text, expected", [("true", True), ("false", False), ("off", False), ("", None)])
+def test_think_accepts_true_false_or_empty(tmp_path, text, expected):
+    cfg = load_config(write(tmp_path, VALID + f"  think: {text}\n"))
+    assert cfg.generation.think is expected
+
+
+def test_think_must_be_true_false_or_empty(tmp_path):
+    with pytest.raises(ConfigError, match="generation.think"):
+        load_config(write(tmp_path, VALID + "  think: maybe\n"))
+
+
+@pytest.mark.parametrize("value", ['"10m"', '"30s"', '"1h"', '"0"', '"-1"'])
+def test_keep_alive_accepts_durations(tmp_path, value):
+    cfg = load_config(write(tmp_path, VALID + f"  keep_alive: {value}\n"))
+    assert cfg.generation.keep_alive == value.strip('"')
+
+
+@pytest.mark.parametrize("value", ['"ten minutes"', '"10x"', "10"])
+def test_keep_alive_must_be_a_duration_string(tmp_path, value):
+    with pytest.raises(ConfigError, match="generation.keep_alive"):
+        load_config(write(tmp_path, VALID + f"  keep_alive: {value}\n"))
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "1.5", "true"])
+def test_max_tokens_must_be_positive_whole_number(tmp_path, value):
+    with pytest.raises(ConfigError, match="generation.max_tokens must be a positive"):
+        load_config(write(tmp_path, VALID + f"  max_tokens: {value}\n"))
+
+
+def test_max_tokens_must_leave_room_for_the_prompt(tmp_path):
+    with pytest.raises(ConfigError, match="max_tokens must be smaller than generation.num_ctx"):
+        load_config(write(tmp_path, VALID + "  num_ctx: 1024\n  max_tokens: 1024\n"))
+
+
+def test_default_config_sets_new_generation_settings():
+    gen = load_config(DEFAULT).generation
+    assert gen.max_tokens < gen.num_ctx
+    assert gen.keep_alive and gen.think in (None, True, False)
+
+
 def test_to_dict_is_plain_data():
     data = load_config(DEFAULT).to_dict()
     assert isinstance(data["ingest"]["source_dir"], str)
