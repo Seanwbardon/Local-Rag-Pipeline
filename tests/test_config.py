@@ -49,6 +49,12 @@ def test_relative_paths_resolve_from_repo_root(tmp_path):
     assert cfg.benchmark.output_dir == tmp_path / "results"
 
 
+def test_default_ollama_host_is_ipv4_not_localhost(tmp_path, monkeypatch):
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    cfg = load_config(write(tmp_path, VALID))  # VALID has no ollama section
+    assert cfg.ollama.host == "http://127.0.0.1:11434"
+
+
 def test_ollama_host_environment_variable_wins(tmp_path, monkeypatch):
     monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:9999")
     cfg = load_config(write(tmp_path, VALID))

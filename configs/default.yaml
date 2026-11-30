@@ -25,6 +25,10 @@ generation:
   num_ctx: 4096                  # context window, the same for every model
   temperature: 0.0               # deterministic output for reproducible benchmarks
   seed: 42
+  max_tokens: 512                # cap on answer tokens (num_predict), so a rambling model can't run on
+  keep_alive: "10m"              # keep the model loaded between questions (quoted: a duration string)
+  think:                         # empty = model default; true/false for models with a thinking mode
+                                 # (use false for qwen3.5 in benchmarks; see D1)
 
 benchmark:
   repeats: 5

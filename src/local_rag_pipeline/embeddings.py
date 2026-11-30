@@ -41,7 +41,7 @@ class EmbeddingRun:
 
 
 class OllamaEmbedder:
-    def __init__(self, model: str, host: str = "http://localhost:11434", num_gpu: int = 0,
+    def __init__(self, model: str, host: str = "http://127.0.0.1:11434", num_gpu: int = 0,
                  batch_size: int = 32, timeout: float = 300, keep_alive: str = "10m"):
         self.model = model
         self.host = host.rstrip("/")

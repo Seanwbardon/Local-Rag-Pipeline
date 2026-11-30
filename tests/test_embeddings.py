@@ -89,6 +89,10 @@ def test_missing_model_gives_clear_message(host):
         OllamaEmbedder("missing", host=host).embed_query("hi")
 
 
+def test_default_host_is_ipv4_not_localhost():
+    assert OllamaEmbedder("all-minilm").host == "http://127.0.0.1:11434"
+
+
 def test_ollama_not_running_gives_clear_message():
     with pytest.raises(EmbeddingError, match="Is it running"):
         OllamaEmbedder("all-minilm", host="http://127.0.0.1:9", timeout=2).embed_query("hi")

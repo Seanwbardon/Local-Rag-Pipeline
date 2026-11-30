@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,7 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class OllamaConfig:
-    host: str = "http://localhost:11434"
+    host: str = "http://127.0.0.1:11434"   # not localhost: on Windows it adds a 2 s IPv6 delay (D10)
     num_gpu: int = 0
 
 
@@ -60,6 +61,9 @@ class GenerationConfig:
     num_ctx: int = 4096
     temperature: float = 0.0
     seed: int = 42
+    max_tokens: int = 512           # cap on answer tokens (Ollama's num_predict)
+    keep_alive: str = "10m"         # how long Ollama keeps the model loaded after a request
+    think: bool | None = None       # thinking mode; None leaves the model's own default
 
 
 @dataclass(frozen=True)
@@ -98,6 +102,10 @@ SECTIONS = {
     "benchmark": BenchmarkConfig,
 }
 PATH_FIELDS = {("ingest", "source_dir"), ("vector_store", "persist_dir"), ("benchmark", "output_dir")}
+
+# Ollama's keep_alive: a number with an optional unit, e.g. "10m", "30s", "1h";
+# "0" unloads the model straight away and "-1" keeps it loaded until Ollama stops.
+KEEP_ALIVE = re.compile(r"-?\d+(ms|s|m|h)?")
 
 
 # --------------------------------------------------------------------------- loading
@@ -206,6 +214,14 @@ def validate(cfg: Config) -> None:
     require(isinstance(gen.temperature, (int, float)) and not isinstance(gen.temperature, bool)
             and 0 <= gen.temperature <= 2, "generation.temperature must be between 0 and 2")
     require(is_int(gen.seed), "generation.seed must be a whole number")
+    require(is_int(gen.max_tokens) and gen.max_tokens > 0, "generation.max_tokens must be a positive whole number")
+    if is_int(gen.max_tokens) and is_int(gen.num_ctx):
+        require(gen.max_tokens < gen.num_ctx,
+                "generation.max_tokens must be smaller than generation.num_ctx (the prompt needs room too)")
+    require(isinstance(gen.keep_alive, str) and KEEP_ALIVE.fullmatch(gen.keep_alive.strip()) is not None,
+            "generation.keep_alive must be a duration in quotes such as \"10m\", \"30s\", \"1h\", \"0\" or \"-1\"")
+    require(gen.think is None or isinstance(gen.think, bool),
+            "generation.think must be true, false or left empty (the model's default)")
 
     require(is_int(cfg.benchmark.repeats) and cfg.benchmark.repeats > 0, "benchmark.repeats must be a positive whole number")
 
