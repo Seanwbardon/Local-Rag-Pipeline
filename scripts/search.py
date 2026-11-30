@@ -18,7 +18,7 @@ import textwrap
 from local_rag_pipeline.config import ConfigError, load_config
 from local_rag_pipeline.embeddings import EmbeddingError, OllamaEmbedder
 from local_rag_pipeline.retrieval.search import search
-from local_rag_pipeline.vector_store import VectorStore, VectorStoreError
+from local_rag_pipeline.vector_store import VectorStore, VectorStoreError, store_exists
 
 PREVIEW_CHARS = 300
 
@@ -39,9 +39,14 @@ def main() -> int:
     except ConfigError as exc:
         print(exc)
         return 1
-    top_k = args.top_k or cfg.retrieval.top_k
+    top_k = cfg.retrieval.top_k if args.top_k is None else args.top_k
     if top_k < 1:
         print("--top-k must be at least 1")
+        return 1
+
+    if not store_exists(cfg.vector_store.persist_dir):
+        print(f"No vector store found at {cfg.vector_store.persist_dir}. "
+              f"Build it first with:  python scripts/ingest.py --reset")
         return 1
 
     embedder = OllamaEmbedder(cfg.ingest.embedding_model, host=cfg.ollama.host, num_gpu=cfg.ollama.num_gpu)

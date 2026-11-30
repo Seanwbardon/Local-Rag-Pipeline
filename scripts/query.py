@@ -21,7 +21,7 @@ from local_rag_pipeline.config import ConfigError, load_config
 from local_rag_pipeline.embeddings import EmbeddingError, OllamaEmbedder
 from local_rag_pipeline.generation.generator import GenerationError, OllamaGenerator
 from local_rag_pipeline.generation.rag import RagResult, answer
-from local_rag_pipeline.vector_store import VectorStore, VectorStoreError
+from local_rag_pipeline.vector_store import VectorStore, VectorStoreError, store_exists
 
 THINK = {"on": True, "off": False}
 
@@ -64,6 +64,10 @@ def main() -> int:
 
     store = None
     if not args.closed_book:
+        if not store_exists(cfg.vector_store.persist_dir):
+            print(f"No vector store found at {cfg.vector_store.persist_dir}. "
+                  f"Build it first with:  python scripts/ingest.py --reset")
+            return 1
         try:
             store = VectorStore(cfg.vector_store.persist_dir, cfg.vector_store.collection, cfg.ingest.embedding_model)
             empty = store.count() == 0

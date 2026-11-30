@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("chromadb")
 
 from local_rag_pipeline.ingest.splitter import Chunk  # noqa: E402
-from local_rag_pipeline.vector_store import VectorStore, VectorStoreError  # noqa: E402
+from local_rag_pipeline.vector_store import VectorStore, VectorStoreError, store_exists  # noqa: E402
 
 
 def chunk(i: int, page: int = 1) -> Chunk:
@@ -59,6 +59,14 @@ def test_different_embedding_model_is_refused(tmp_path):
     VectorStore(tmp_path / "db", "test", "all-minilm").add([chunk(0)], VECTORS[:1])
     with pytest.raises(VectorStoreError, match="built with 'all-minilm'"):
         VectorStore(tmp_path / "db", "test", "nomic-embed-text").count()
+
+
+def test_store_exists_only_after_a_store_is_written(tmp_path):
+    assert not store_exists(tmp_path / "db")
+    (tmp_path / "db").mkdir()
+    assert not store_exists(tmp_path / "db"), "an empty folder is not a store"
+    VectorStore(tmp_path / "db", "test", "all-minilm").add([chunk(0)], VECTORS[:1])
+    assert store_exists(tmp_path / "db")
 
 
 def test_mismatched_lengths_are_refused(store):

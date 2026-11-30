@@ -27,6 +27,17 @@ class VectorStoreError(RuntimeError):
     pass
 
 
+def store_exists(persist_dir: Path) -> bool:
+    """True if a ChromaDB store has been written to `persist_dir`.
+
+    Opening a VectorStore creates the folder and an empty collection when there is none, so
+    commands that only read the store (search, query) check this first. Otherwise a mistyped
+    path or a fresh clone leaves an empty store behind, and later runs report "empty" instead
+    of "not found".
+    """
+    return (Path(persist_dir) / "chroma.sqlite3").is_file()
+
+
 @dataclass(frozen=True)
 class Hit:
     id: str
